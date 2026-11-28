@@ -50,7 +50,7 @@ wpr() {
 }
 
 _clean_tmp() {
-	rm -rf ./${TEMP_DIR}/*tmp.* ./${TEMP_DIR}/*tmp_* ./${TEMP_DIR}/*/*tmp.* ./${TEMP_DIR}/*-temporary-files ./*-temporary-files
+	rm -rf ./${TEMP_DIR}/*tmp.* ./${TEMP_DIR}/*tmp_* ./${TEMP_DIR}/*/*tmp.* ./${TEMP_DIR}/*-temporary-files ./*-temporary-files ./${TEMP_DIR}/patches_cl_map.tsv
 }
 
 abort() {
@@ -197,17 +197,16 @@ get_prebuilts() {
 				tag_name=v${tag_name%.*}
 			fi
 		fi
-
-		if [[ "$grab_cl" == true ]]; then
-			local cl_str=""
-			if [ "$host" = "gitlab" ]; then
-				cl_str="⚙️ » Patches: \`${org}/${name}\` ([Changelog](https://gitlab.com/${clean_src}/-/releases/${tag_name}))"
-			else
-				cl_str="⚙️ » Patches: \`${org}/${name}\` ([Changelog](https://github.com/${clean_src}/releases/tag/${tag_name}))"
-			fi
-			if ! grep -qF "\`${org}/${name}\`" "${TEMP_DIR}/patches_changelog.md" 2>/dev/null; then
-				echo "$cl_str" >>"${TEMP_DIR}/patches_changelog.md"
-			fi
+		
+		local cl_str=""
+		if [ "$host" = "gitlab" ]; then
+			cl_str="⚙️ » Patches: \`${clean_src}/${name}\` ([Changelog](https://gitlab.com/${clean_src}/-/releases/${tag_name}))"
+		else
+			cl_str="⚙️ » Patches: \`${clean_src}/${name}\` ([Changelog](https://github.com/${clean_src}/releases/tag/${tag_name}))"
+		fi
+		
+		if ! grep -qF "${file}|" "${TEMP_DIR}/patches_cl_map.tsv" 2>/dev/null; then
+			printf '%s|%s\n' "$file" "$cl_str" >>"${TEMP_DIR}/patches_cl_map.tsv"
 		fi
 
 		if [[ "${REMOVE_RV_INTEGRATIONS_CHECKS:-}" == true ]]; then
@@ -389,35 +388,53 @@ config_update() {
 				if [ "${sources["$raw_src/$p_ver"]}" = 1 ]; then upped+=("$table_name"); fi
 			else
 				sources["$raw_src/$p_ver"]=0
-				local last_patches="" tag_name=""
+				local resp="" rel_json="" matches="" last_patches="" tag_name=""
+				local target_ver="$p_ver"
+
 				if [ "$host" = "gitlab" ]; then
 					local project_enc="${clean_src//\//%2F}"
 					local gl_rel="https://gitlab.com/api/v4/projects/${project_enc}/releases"
-					if [ "$p_ver" = "dev" ]; then
-						last_patches=$(req "$gl_rel" - | jq -e -r '.[0]') || continue
-					elif [ "$p_ver" = "latest" ]; then
-						last_patches=$(req "$gl_rel/permalink/latest" -) || continue
-					else
-						last_patches=$(req "$gl_rel/${p_ver}" -) || continue
+					if [ "$target_ver" = "dev" ]; then
+						resp=$(req "$gl_rel" -) || continue
+						target_ver=$(jq -e -r '.[].tag_name' <<<"$resp" | get_highest_ver) || continue
 					fi
-					tag_name=$(jq -r '.tag_name // empty' <<<"$last_patches") || continue
-					if ! last_patches=$(jq -e -r '.assets.links[]? | select(.name | (endswith("asc") or endswith("json")) | not) | .name' <<<"$last_patches"); then
-						continue
+					if [ "$target_ver" = "latest" ]; then
+						rel_json=$(req "$gl_rel/permalink/latest" -) || continue
+					else
+						rel_json=$(req "$gl_rel/${target_ver}" -) || continue
+					fi
+					tag_name=$(jq -r '.tag_name // empty' <<<"$rel_json") || continue
+					matches=$(jq -e '.assets.links // [] | map(select(.name | endswith(".mpp")))' <<<"$rel_json" 2>/dev/null) || matches="[]"
+					if [[ "$(jq 'length' <<<"$matches")" -eq 0 ]]; then
+						matches=$(jq -e '.assets.links // [] | map(select(.name | (endswith("asc") or endswith("json")) | not))' <<<"$rel_json" 2>/dev/null || jq -e '.assets // []' <<<"$rel_json") || continue
 					fi
 				else
 					local rv_rel="https://api.github.com/repos/${clean_src}/releases"
-					if [ "$p_ver" = "dev" ]; then
-						last_patches=$(gh_req "$rv_rel" - | jq -e -r '.[0]') || continue
-					elif [ "$p_ver" = "latest" ]; then
-						last_patches=$(gh_req "$rv_rel/latest" -) || continue
-					else
-						last_patches=$(gh_req "$rv_rel/tags/${p_ver}" -) || continue
+					if [ "$target_ver" = "dev" ]; then
+						resp=$(gh_req "$rv_rel" -) || continue
+						target_ver=$(jq -e -r '.[].tag_name' <<<"$resp" | get_highest_ver) || continue
 					fi
-					tag_name=$(jq -r '.tag_name' <<<"$last_patches") || continue
-					if ! last_patches=$(jq -e -r '.assets[] | select(.name | (endswith("asc") or endswith("json")) | not) | .name' <<<"$last_patches"); then
-						continue
+					if [ "$target_ver" = "latest" ]; then
+						rel_json=$(gh_req "$rv_rel/latest" -) || continue
+					else
+						rel_json=$(gh_req "$rv_rel/tags/${target_ver}" -) || continue
+					fi
+					tag_name=$(jq -r '.tag_name // empty' <<<"$rel_json") || continue
+					matches=$(jq -e '.assets // [] | map(select(.name | endswith(".mpp")))' <<<"$rel_json" 2>/dev/null) || matches="[]"
+					if [[ "$(jq 'length' <<<"$matches")" -eq 0 ]]; then
+						matches=$(jq -e '.assets // [] | map(select(.name | (endswith("asc") or endswith("json")) | not))' <<<"$rel_json" 2>/dev/null) || continue
 					fi
 				fi
+
+				if [[ "$(jq 'length' <<<"$matches")" -gt 1 ]]; then
+					local matches_new
+					matches_new=$(jq -e 'map(select(.name | contains("-dev") | not))' <<<"$matches" 2>/dev/null) || matches_new="[]"
+					if [[ "$(jq 'length' <<<"$matches_new")" -eq 1 ]]; then
+						matches=$matches_new
+					fi
+				fi
+
+				last_patches=$(jq -r '.[0].name // empty' <<<"$matches")
 
 				if [ -n "$last_patches" ]; then
 					if [[ ! "$last_patches" =~ [0-9] ]]; then
@@ -426,12 +443,12 @@ config_update() {
 						last_patches="${name_only}-${tag_name#v}.${name_ext}"
 					fi
 
-					if ! OP=$(grep -m1 "^Patches: ${org}/${last_patches}" build.md 2>/dev/null); then
+					if ! OP=$(grep -F "/${last_patches}\`" build.md 2>/dev/null | grep -Fi "${clean_src}/"); then
 						sources["$raw_src/$p_ver"]=1
 						prcfg=true
 						upped+=("$table_name")
 					else
-						echo "$OP" >>"$TEMP_DIR"/skipped
+						echo "${OP%%$'\n'*}" >>"$TEMP_DIR"/skipped
 					fi
 				fi
 			fi
@@ -678,7 +695,7 @@ setup_python_backend() {
 	mkdir -p "$TEMP_DIR"
 	if [ ! -f "$TEMP_DIR/network_engine.py" ]; then
 		export PIP_BREAK_SYSTEM_PACKAGES=1
-		python3 -m pip install -q "curl_cffi>=0.17.0" "beautifulsoup4>=4.15.0" "urllib3>=2.8.0" requests 2>/dev/null || true
+		python3 -m pip install -q "curl_cffi>=0.17.0" "beautifulsoup4>=4.15.0" "urllib3>=2.8.0" requests >/dev/null 2>&1 || true
 		cat << 'EOF' > "$TEMP_DIR/network_engine.py"
 import sys, os, re, time, json, random
 from urllib.parse import urljoin
@@ -1754,8 +1771,6 @@ build_rv() {
 	fi
 	# =====================================================================
 
-	log "📱 » **${table}** (${arch_f}): \`${version_f}\`  "
-
 	local microg_patch
 	microg_patch=$(grep "^Name: " <<<"$list_patches" | grep -i "gmscore\|microg" || :) microg_patch=${microg_patch#*: }
 	if [[ -n "$microg_patch" && "${p_patcher_args[*]}" =~ "$microg_patch" ]]; then
@@ -1904,6 +1919,17 @@ build_rv() {
 		popd >/dev/null || :
 		pr "Built ${table} (root): '${BUILD_DIR}/${module_output}'"
 	done
+
+	log "📱 » **${table}** (${arch_f}): \`${version_f}\`  "
+	if [[ -f "${TEMP_DIR}/patches_cl_map.tsv" ]]; then
+		local pj cl_str
+		for pj in ${args[ptjar]}; do
+			cl_str=$(awk -F'|' -v k="$pj" '$1 == k { sub(/^[^|]*\|/, ""); print; exit }' "${TEMP_DIR}/patches_cl_map.tsv")
+			if [[ -n "$cl_str" ]] && ! grep -qFx "$cl_str" "${TEMP_DIR}/patches_changelog.md" 2>/dev/null; then
+				echo "$cl_str" >>"${TEMP_DIR}/patches_changelog.md"
+			fi
+		done
+	fi
 }
 
 list_args() { tr -d '\t\r' <<<"$1" | tr -s ' ' | sed 's/" "/"\n"/g' | sed 's/\([^"]\)"\([^"]\)/\1'\''\2/g' | grep -v '^$' || :; }
