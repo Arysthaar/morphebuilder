@@ -914,3 +914,19 @@ include-stock = "split" # Options 'split', 'merged', or 'disable'
 apkmirror-dlurl = "https://www.apkmirror.com/apk/discord/discord-chat-for-gamers/"
 github-dlurl = "https://github.com/dj-tanjid/AppRepo/releases/tag/com.discord"
 uptodown-dlurl = "https://discord-chat-for-gamers.en.uptodown.com/android"
+
+[Discord-Bettercord]
+enabled = false
+app-name = "Discord"
+pkg-name = "com.discord"
+patches-source = "github:Kevz-ozz/Bettercord-Patches"
+cli-source = "github:MorpheApp/morphe-desktop"
+rv-brand = "Bettercord"
+arch = "arm64-v8a"
+version = "auto" # 'auto', 'experimental', 'latest' or a version number
+build-mode = "both"
+include-stock = "split" # Options 'split', 'merged', or 'disable'
+patches-version = "dev" # Options 'latest', 'dev', or A specific version tag
+apkmirror-dlurl = "https://www.apkmirror.com/apk/discord/discord-chat-for-gamers/"
+github-dlurl = "https://github.com/dj-tanjid/AppRepo/releases/tag/com.discord"
+uptodown-dlurl = "https://discord-chat-for-gamers.en.uptodown.com/android"
