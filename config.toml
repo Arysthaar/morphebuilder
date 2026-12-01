@@ -899,13 +899,13 @@ excluded-patches = """\
 apkmirror-dlurl = "https://www.apkmirror.com/apk/waze/"
 uptodown-dlurl = "https://waze.en.uptodown.com/android"
 
-[Discord-Venus]
+[Discord-Tora]
 enabled = true
 app-name = "Discord"
 pkg-name = "com.discord"
-patches-source = "github:VenusIsJaded/Venus-Patches"
+patches-source = "github:x2tora/tora-morphe"
 cli-source = "github:MorpheApp/morphe-desktop"
-rv-brand = "Venus"
+rv-brand = "Tora"
 arch = "arm64-v8a"
 version = "auto" # 'auto', 'experimental', 'latest' or a version number
 build-mode = "both"
