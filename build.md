@@ -1,6 +1,8 @@
-📱 » **Google-Photos-Akash** (arm64-v8a): `8.0.0.1011730683`    
-📱 » **Instagram-Piko** (arm64-v8a): `456.0.0.53.78`    
+📱 » **Gboard-Jason** (arm64-v8a): `18.5.4.993608717-release-arm64-v8a`    
+📱 » **Google-Maps-BearInMindCat-APK** (arm64-v8a): `26.44.06.1006895251`    
+📱 » **Google-Maps-BearInMindCat-Root** (arm64-v8a): `26.44.06.1006895251`    
 📱 » **Reddit-Morphe** (all): `2026.48.0`    
+📱 » **Waze-BearInMindCat-APK** (arm64-v8a): `5.24.5.0`    
 📱 » **YT-Music-Morphe** (arm64-v8a): `9.47.52`    
 📱 » **YouTube-Morphe** (arm64-v8a): `21.47.483-SECONDARY`    
 
@@ -16,15 +18,15 @@
   
 Patches and CLI Sources :
   
-> ⚙️ » Patches: `Akash-Sriram/morphe-google-photos/patches-1.19.0-dev.9.mpp` ([Changelog](https://github.com/Akash-Sriram/morphe-google-photos/releases/tag/v1.19.0-dev.9))
- ⚙️ » Patches: `crimera/piko/patches-3.12.0-dev.7.mpp` ([Changelog](https://github.com/crimera/piko/releases/tag/v3.12.0-dev.7))
- ⚙️ » Patches: `MorpheApp/morphe-patches/patches-2.5.0-dev.5.mpp` ([Changelog](https://github.com/MorpheApp/morphe-patches/releases/tag/v2.5.0-dev.5))
+> ⚙️ » Patches: `jasonwu1994/Gboard-patches/patches-4.6.0-dev.2.mpp` ([Changelog](https://github.com/jasonwu1994/Gboard-patches/releases/tag/v4.6.0-dev.2))
+ ⚙️ » Patches: `bearinmindcat/morphe-patches/patches-2.10.4.mpp` ([Changelog](https://github.com/bearinmindcat/morphe-patches/releases/tag/v2.10.4))
+ ⚙️ » Patches: `MorpheApp/morphe-patches/patches-2.5.0-dev.7.mpp` ([Changelog](https://github.com/MorpheApp/morphe-patches/releases/tag/v2.5.0-dev.7))
   
-> ⚙️ » CLI: `MorpheApp/morphe-desktop-2.4.0-all.jar`
+> ⚙️ » CLI: `MorpheApp/morphe-desktop-2.5.0-all.jar`
   
 
 Skipped:  
 > ⚙️ » Patches: `SatanMerde/patches-1.73.1.mpp` ([Changelog](https://github.com/SatanMerde/D-moniakPatches/releases/tag/v1.73.1))
  ⚙️ » Patches: `VenusIsJaded/patches-1.21.1.mpp` ([Changelog](https://github.com/VenusIsJaded/Venus-Patches/releases/tag/v1.21.1))
- ⚙️ » Patches: `jasonwu1994/patches-4.5.0.mpp` ([Changelog](https://github.com/jasonwu1994/Gboard-patches/releases/tag/v4.5.0))
-> ⚙️ » Patches: `bearinmindcat/morphe-patches/patches-2.10.3.mpp` ([Changelog](https://github.com/bearinmindcat/morphe-patches/releases/tag/v2.10.3))  
+> ⚙️ » Patches: `Akash-Sriram/morphe-google-photos/patches-1.19.0-dev.9.mpp` ([Changelog](https://github.com/Akash-Sriram/morphe-google-photos/releases/tag/v1.19.0-dev.9))
+ ⚙️ » Patches: `crimera/piko/patches-3.12.0-dev.7.mpp` ([Changelog](https://github.com/crimera/piko/releases/tag/v3.12.0-dev.7))  
