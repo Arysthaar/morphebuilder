@@ -16,15 +16,15 @@
   
 Patches and CLI Sources :
   
-> ⚙️ » Patches: `jasonwu1994/Gboard-patches/patches-4.7.0-dev.2.mpp` ([Changelog](https://github.com/jasonwu1994/Gboard-patches/releases/tag/v4.7.0-dev.2))
- ⚙️ » Patches: `Akash-Sriram/morphe-google-photos/patches-1.20.0-dev.1.mpp` ([Changelog](https://github.com/Akash-Sriram/morphe-google-photos/releases/tag/v1.20.0-dev.1))
- ⚙️ » Patches: `MorpheApp/morphe-patches/patches-2.5.0-dev.9.mpp` ([Changelog](https://github.com/MorpheApp/morphe-patches/releases/tag/v2.5.0-dev.9))
+> ⚙️ » Patches: `jasonwu1994/Gboard-patches/patches-4.7.0.mpp` ([Changelog](https://github.com/jasonwu1994/Gboard-patches/releases/tag/v4.7.0))
+ ⚙️ » Patches: `Akash-Sriram/morphe-google-photos/patches-1.20.0-dev.2.mpp` ([Changelog](https://github.com/Akash-Sriram/morphe-google-photos/releases/tag/v1.20.0-dev.2))
+ ⚙️ » Patches: `MorpheApp/morphe-patches/patches-2.5.0-dev.11.mpp` ([Changelog](https://github.com/MorpheApp/morphe-patches/releases/tag/v2.5.0-dev.11))
   
-> ⚙️ » CLI: `MorpheApp/morphe-desktop-2.5.0-all.jar`
+> ⚙️ » CLI: `MorpheApp/morphe-desktop-2.6.3-all.jar`
   
 
 Skipped:  
 > ⚙️ » Patches: `SatanMerde/patches-1.73.1.mpp` ([Changelog](https://github.com/SatanMerde/D-moniakPatches/releases/tag/v1.73.1))
 > ⚙️ » Patches: `x2tora/tora-morphe/patches-1.24.0.mpp` ([Changelog](https://github.com/x2tora/tora-morphe/releases/tag/v1.24.0))
  ⚙️ » Patches: `bearinmindcat/morphe-patches/patches-2.10.4.mpp` ([Changelog](https://github.com/bearinmindcat/morphe-patches/releases/tag/v2.10.4))
- ⚙️ » Patches: `crimera/piko/patches-3.12.0-dev.7.mpp` ([Changelog](https://github.com/crimera/piko/releases/tag/v3.12.0-dev.7))    
+ ⚙️ » Patches: `crimera/piko/patches-3.12.0-dev.7.mpp` ([Changelog](https://github.com/crimera/piko/releases/tag/v3.12.0-dev.7))      
