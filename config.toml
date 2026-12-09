@@ -916,7 +916,7 @@ github-dlurl = "https://github.com/dj-tanjid/AppRepo/releases/tag/com.discord"
 uptodown-dlurl = "https://discord-chat-for-gamers.en.uptodown.com/android"
 
 [Discord-Bettercord]
-enabled = false
+enabled = true 
 app-name = "Discord"
 pkg-name = "com.discord"
 patches-source = "github:Kevz-ozz/Bettercord-Patches"
