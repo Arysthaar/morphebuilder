@@ -1,6 +1,8 @@
 name: CI
 on:
   workflow_dispatch:
+    - cron: "0 16 * * *"
+    timezone: "Europe/Paris"
 
 jobs:
   check:
