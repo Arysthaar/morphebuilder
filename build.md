@@ -1,7 +1,7 @@
 📱 » **Discord-Bettercord** (arm64-v8a): `357.17 - Stable`    
 📱 » **Reddit-Morphe** (all): `2026.50.0`    
 📱 » **YT-Music-Morphe** (arm64-v8a): `9.50.51`    
-📱 » **YouTube-Morphe** (arm64-v8a): `21.49.128`    
+📱 » **YouTube-Morphe** (arm64-v8a): `21.50.522`    
 
 <br>
   
@@ -15,8 +15,8 @@
   
 Patches and CLI Sources :
   
-> ⚙️ » Patches: `Kevz-ozz/Bettercord-Patches/patches-0.0.14-beta.1.mpp` ([Changelog](https://github.com/Kevz-ozz/Bettercord-Patches/releases/tag/v0.0.14-beta.1))
- ⚙️ » Patches: `MorpheApp/morphe-patches/patches-2.7.0-dev.4.mpp` ([Changelog](https://github.com/MorpheApp/morphe-patches/releases/tag/v2.7.0-dev.4))
+> ⚙️ » Patches: `Kevz-ozz/Bettercord-Patches/patches-0.0.14-beta.2.mpp` ([Changelog](https://github.com/Kevz-ozz/Bettercord-Patches/releases/tag/v0.0.14-beta.2))
+ ⚙️ » Patches: `MorpheApp/morphe-patches/patches-2.7.0-dev.5.mpp` ([Changelog](https://github.com/MorpheApp/morphe-patches/releases/tag/v2.7.0-dev.5))
   
 > ⚙️ » CLI: `MorpheApp/morphe-desktop-2.7.0-all.jar`
   
@@ -26,4 +26,4 @@ Skipped:
 > ⚙️ » Patches: `jasonwu1994/Gboard-patches/patches-5.1.0.mpp` ([Changelog](https://github.com/jasonwu1994/Gboard-patches/releases/tag/v5.1.0))
  ⚙️ » Patches: `bearinmindcat/morphe-patches/patches-2.10.4.mpp` ([Changelog](https://github.com/bearinmindcat/morphe-patches/releases/tag/v2.10.4))    
  ⚙️ » Patches: `Akash-Sriram/morphe-google-photos/patches-1.20.0.mpp` ([Changelog](https://github.com/Akash-Sriram/morphe-google-photos/releases/tag/v1.20.0))  
- ⚙️ » Patches: `crimera/piko/patches-3.13.0-dev.2.mpp` ([Changelog](https://github.com/crimera/piko/releases/tag/v3.13.0-dev.2))        
+ ⚙️ » Patches: `crimera/piko/patches-3.13.0-dev.2.mpp` ([Changelog](https://github.com/crimera/piko/releases/tag/v3.13.0-dev.2))          
