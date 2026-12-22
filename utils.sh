@@ -50,7 +50,7 @@ wpr() {
 }
 
 _clean_tmp() {
-	rm -rf ./${TEMP_DIR}/*tmp.* ./${TEMP_DIR}/*tmp_* ./${TEMP_DIR}/*/*tmp.* ./${TEMP_DIR}/*-temporary-files ./*-temporary-files ./${TEMP_DIR}/patches_cl_map.tsv
+	rm -rf ./${TEMP_DIR}/*tmp.* ./${TEMP_DIR}/*tmp_* ./${TEMP_DIR}/*/*tmp.* ./${TEMP_DIR}/*-temporary-files ./*-temporary-files ./${TEMP_DIR}/patches_cl_map.tsv ./${TEMP_DIR}/apkeep_tmp.* ./${TEMP_DIR}/dup_libs.*
 }
 
 abort() {
@@ -197,14 +197,13 @@ get_prebuilts() {
 				tag_name=v${tag_name%.*}
 			fi
 		fi
-		
+
 		local cl_str=""
 		if [ "$host" = "gitlab" ]; then
 			cl_str="⚙️ » Patches: \`${clean_src}/${name}\` ([Changelog](https://gitlab.com/${clean_src}/-/releases/${tag_name}))"
 		else
 			cl_str="⚙️ » Patches: \`${clean_src}/${name}\` ([Changelog](https://github.com/${clean_src}/releases/tag/${tag_name}))"
 		fi
-		
 		if ! grep -qF "${file}|" "${TEMP_DIR}/patches_cl_map.tsv" 2>/dev/null; then
 			printf '%s|%s\n' "$file" "$cl_str" >>"${TEMP_DIR}/patches_cl_map.tsv"
 		fi
@@ -718,7 +717,7 @@ except ImportError as e:
 COOKIE_JAR = "/tmp/apkmirror_cookies.json"
 BROWSER_CFG = "/tmp/apkmirror_browser.txt"
 UA_CFG = "/tmp/apkmirror_ua.txt"
-SOLVER_URL = os.getenv("CF_SOLVER_URL", "http://localhost:8000")
+SOLVER_URL = os.getenv("CF_SOLVER_URL", "http://localhost:8191")
 
 def is_arch_compat(row_arch, target_arch):
     ra = (row_arch or "").lower()
@@ -732,19 +731,11 @@ def is_arch_compat(row_arch, target_arch):
 class Scraper:
     def __init__(self):
         self.session = None
-        self.current_browser = "chrome120"
+        self.current_browser = "chrome"
         
     def _create_session(self, browser):
         sess = cffi_requests.Session(impersonate=browser)
-        sess.headers.update({
-            "Accept-Language": "en-US,en;q=0.9",
-            "Sec-Ch-Ua-Mobile": "?0",
-            "Sec-Fetch-Dest": "document",
-            "Sec-Fetch-Mode": "navigate",
-            "Sec-Fetch-Site": "none",
-            "Sec-Fetch-User": "?1",
-            "Upgrade-Insecure-Requests": "1"
-        })
+        sess.headers.update({"Accept-Language": "en-US,en;q=0.9"})
         return sess
 
     def save_state(self):
@@ -779,37 +770,84 @@ class Scraper:
             if os.path.exists(UA_CFG): os.remove(UA_CFG)
         except Exception: pass
 
-    def _solve_via_docker_service(self, url):
-        try:
-            log(f"Attempting Cloudflare solve via local API for {url}...")
-            resp = requests.get(f"{SOLVER_URL}/cookies", params={"url": url}, timeout=60)
-            if resp.status_code != 200:
-                return False
-            data = resp.json()
-            cookies = data.get("cookies", {})
-            user_agent = data.get("user_agent")
-            if not cookies or not user_agent:
-                return False
+    class _SolverResponse:
+        def __init__(self, text, status_code=200, url=""):
+            self.text = text or ""
+            self.status_code = status_code
+            self.url = url
+            self.content = self.text.encode("utf-8", errors="ignore")
 
-            self.clear_state()
-            self.current_browser = "chrome120"
-            sess = self._create_session("chrome120")
-            
-            if isinstance(cookies, dict):
-                for k, v in cookies.items():
-                    sess.cookies.set(k, v)
-            elif isinstance(cookies, list):
-                for c in cookies:
-                    if isinstance(c, dict) and "name" in c and "value" in c:
+    def _apply_solver_cookies(self, cookies, user_agent):
+        if not cookies and not user_agent:
+            return False
+        self.clear_state()
+        browser = "firefox" if user_agent and "firefox" in user_agent.lower() else "chrome"
+        self.current_browser = browser
+        sess = self._create_session(browser)
+
+        if isinstance(cookies, dict):
+            for k, v in cookies.items():
+                sess.cookies.set(k, v)
+        elif isinstance(cookies, list):
+            for c in cookies:
+                if isinstance(c, dict) and "name" in c and "value" in c:
+                    domain = c.get("domain")
+                    if domain:
+                        try:
+                            sess.cookies.set(c["name"], c["value"], domain=domain)
+                        except Exception:
+                            sess.cookies.set(c["name"], c["value"])
+                    else:
                         sess.cookies.set(c["name"], c["value"])
 
+        if user_agent:
             sess.headers["User-Agent"] = user_agent
-            self.session = sess
-            self.save_state()
-            log("Cloudflare bypass cookies synchronized successfully.")
-            return True
+        self.session = sess
+        self.save_state()
+        return True
+
+    def _solve_via_docker_service(self, url):
+        solver_base = SOLVER_URL.rstrip("/")
+        # 1. Try Byparr / FlareSolverr /v1 API (returns both solved HTML and cookies)
+        try:
+            log(f"Attempting Cloudflare solve via Byparr (/v1) for {url}...")
+            resp = requests.post(
+                f"{solver_base}/v1",
+                json={"cmd": "request.get", "url": url, "maxTimeout": 60000},
+                timeout=75,
+            )
+            if resp.status_code == 200:
+                data = resp.json()
+                sol = data.get("solution") or {}
+                if data.get("status") == "ok" and sol:
+                    cookies = sol.get("cookies", [])
+                    user_agent = sol.get("userAgent") or sol.get("user_agent") or ""
+                    html = sol.get("response") or ""
+                    sol_status = int(sol.get("status") or 200)
+                    self._apply_solver_cookies(cookies, user_agent)
+                    log("Byparr Cloudflare bypass synchronized successfully.")
+                    return True, self._SolverResponse(html, status_code=sol_status, url=sol.get("url", url))
+                log(f"Byparr solver returned status={data.get('status')}: {data.get('message', '')}")
+            elif resp.status_code not in (404, 405):
+                log(f"Byparr solver returned HTTP {resp.status_code}")
+        except Exception as e:
+            log(f"Byparr solver error: {e}")
+
+        # 2. Backward-compatible fallback to legacy /cookies API
+        try:
+            resp = requests.get(f"{solver_base}/cookies", params={"url": url}, timeout=60)
+            if resp.status_code == 200:
+                data = resp.json()
+                cookies = data.get("cookies", {})
+                user_agent = data.get("user_agent")
+                if cookies and user_agent:
+                    self._apply_solver_cookies(cookies, user_agent)
+                    log("Cloudflare bypass cookies synchronized successfully (legacy API).")
+                    return True, None
         except Exception:
-            return False
+            pass
+
+        return False, None
 
     def is_challenge(self, r):
         if not r: return True
@@ -817,11 +855,31 @@ class Scraper:
         body = (r.text or "").lower()
         return "cf-browser-verification" in body or "just a moment" in body or "attention required" in body
 
+    def _normalize_solver_response(self, r):
+        if not r or not r.text:
+            return r
+        txt = r.text.strip()
+        if txt.startswith("<") and "<pre" in txt.lower():
+            soup_tmp = BeautifulSoup(txt, 'html.parser')
+            pre = soup_tmp.find("pre")
+            if pre:
+                inner = pre.get_text().strip()
+                if inner.startswith(("{", "[")):
+                    try:
+                        json.loads(inner)
+                        return self._SolverResponse(inner, status_code=r.status_code, url=r.url)
+                    except Exception:
+                        pass
+        return r
+
     def get_soup(self, url, referer=None, force_solve=False):
         headers = {"Referer": referer} if referer else {}
         time.sleep(random.uniform(1.5, 3.0))
         
-        if not force_solve and (self.load_state() or self.session):
+        if not force_solve:
+            if not (self.load_state() or self.session):
+                self.current_browser = "chrome"
+                self.session = self._create_session("chrome")
             try:
                 r = self.session.get(url, headers=headers, timeout=20, allow_redirects=True)
                 if not self.is_challenge(r):
@@ -830,19 +888,22 @@ class Scraper:
             except Exception:
                 pass
 
-        if force_solve or self._solve_via_docker_service(url):
-            if force_solve:
-                self._solve_via_docker_service(url)
-            try:
-                r = self.session.get(url, headers=headers, timeout=20, allow_redirects=True)
-                if not self.is_challenge(r):
-                    self.save_state()
-                    return BeautifulSoup(r.text, 'html.parser'), r
-            except Exception:
-                pass
+        solved, solver_resp = self._solve_via_docker_service(url)
+        if solved:
+            if solver_resp and solver_resp.text and not self.is_challenge(solver_resp):
+                norm_resp = self._normalize_solver_response(solver_resp)
+                return BeautifulSoup(norm_resp.text, 'html.parser'), norm_resp
+            if self.session:
+                try:
+                    r = self.session.get(url, headers=headers, timeout=20, allow_redirects=True)
+                    if not self.is_challenge(r):
+                        self.save_state()
+                        return BeautifulSoup(r.text, 'html.parser'), r
+                except Exception:
+                    pass
 
         self.clear_state()
-        browsers = ["chrome124", "chrome120", "edge99", "safari15_5", "chrome116", "chrome110"]
+        browsers = ["chrome", "chrome152", "chrome150", "chrome146", "chrome142", "safari", "firefox"]
         random.shuffle(browsers)
         
         for browser in browsers:
@@ -879,7 +940,8 @@ class Scraper:
             status = r_file.status_code if r_file else "None"
             log(f"Download attempt returned HTTP {status}. Triggering Cloudflare solver bypass...")
             solve_target = referer if referer else url
-            if self._solve_via_docker_service(solve_target):
+            solved_dl, _ = self._solve_via_docker_service(solve_target)
+            if solved_dl and self.session:
                 if referer:
                     headers["Referer"] = referer
                 try:
@@ -1051,6 +1113,7 @@ def main():
         elif "facebook" in url: resolved_pkg = "com.facebook.katana"
         elif "threads" in url: resolved_pkg = "com.instagram.barcelona"
         elif "instagram" in url: resolved_pkg = "com.instagram.android"
+        elif "waze" in url: resolved_pkg = "com.waze"
 
         soup, r = scraper.get_soup(url)
         if r and r.text:
@@ -1095,47 +1158,44 @@ def main():
             s = s.lower()
             return "beta" in s or "alpha" in s or "lite" in s
 
-        search_url = f"{url.rstrip('/')}/?s={search_term}"
-        log(f"Searching APKMirror via exact path: {search_url}")
-        soup_search, _ = scraper.get_soup(search_url)
-        
-        if soup_search:
-            for a in soup_search.select("a.fontBlack[href*='-release/']"):
+        def extract_release_url(soup_obj, require_cat=True):
+            exact = None
+            fallback = None
+            if not soup_obj:
+                return None
+            for a in soup_obj.select("a.fontBlack[href*='-release/']"):
                 href = a.get("href", "")
+                if require_cat and f"/{cat}/" not in href:
+                    continue
                 txt = a.get_text(strip=True)
                 clean_slug = re.sub(r'[^a-zA-Z0-9]', '', href.lower())
                 clean_txt = re.sub(r'[^a-zA-Z0-9]', '', txt.lower())
-                if f"/{cat}/" in href:
-                    if clean_target_full in clean_slug or clean_target_full in clean_txt:
-                        exact_release_url = urljoin("https://www.apkmirror.com", href)
-                        break
-                    if release_url is None and (clean_target in clean_slug or clean_target in clean_txt):
-                        if req_suffix and not is_beta_or_alpha(req_suffix) and is_beta_or_alpha(clean_slug):
-                            continue
-                        release_url = urljoin("https://www.apkmirror.com", href)
-                        
-        release_url = exact_release_url or release_url
-                    
+                if clean_target_full in clean_slug or clean_target_full in clean_txt:
+                    exact = urljoin("https://www.apkmirror.com", href)
+                    break
+                if fallback is None and (clean_target in clean_slug or clean_target in clean_txt):
+                    if req_suffix and not is_beta_or_alpha(req_suffix) and is_beta_or_alpha(clean_slug):
+                        continue
+                    fallback = urljoin("https://www.apkmirror.com", href)
+            return exact or fallback
+
+        base_url = f"{url.rstrip('/')}/"
+        search_url = base_url
+        log(f"Checking APKMirror app page: {base_url}")
+        soup_base, _ = scraper.get_soup(base_url)
+        release_url = extract_release_url(soup_base, require_cat=True)
+
+        if not release_url:
+            search_url = f"{url.rstrip('/')}/?s={search_term}"
+            log(f"Searching APKMirror via exact path: {search_url}")
+            soup_search, _ = scraper.get_soup(search_url, referer=base_url)
+            release_url = extract_release_url(soup_search, require_cat=True)
+
         if not release_url:
             log("APKMirror release URL not found via path search, trying global search...")
-            global_search_url = f"https://www.apkmirror.com/?post_type=app_release&searchtype=apk&s={cat}+{search_term}"
-
-            soup_search, _ = scraper.get_soup(global_search_url)
-            if soup_search:
-                for a in soup_search.select("a.fontBlack[href*='-release/']"):
-                    txt = a.get_text(strip=True)
-                    href = a.get("href", "")
-                    clean_slug = re.sub(r'[^a-zA-Z0-9]', '', href.lower())
-                    clean_txt = re.sub(r'[^a-zA-Z0-9]', '', txt.lower())
-                    if clean_target_full in clean_slug or clean_target_full in clean_txt:
-                        exact_release_url = urljoin("https://www.apkmirror.com", href)
-                        break
-                    if release_url is None and (clean_target in clean_slug or clean_target in clean_txt):
-                        if req_suffix and not is_beta_or_alpha(req_suffix) and is_beta_or_alpha(clean_slug):
-                            continue
-                        release_url = urljoin("https://www.apkmirror.com", href)
-
-            release_url = exact_release_url or release_url
+            search_url = f"https://www.apkmirror.com/?post_type=app_release&searchtype=apk&s={cat}+{search_term}"
+            soup_search, _ = scraper.get_soup(search_url, referer=base_url)
+            release_url = extract_release_url(soup_search, require_cat=False)
 
         if not release_url:
             log("APKMirror release URL not found.")
@@ -1265,6 +1325,7 @@ def main():
         elif "facebook" in url: resolved_pkg = "com.facebook.katana"
         elif "threads" in url: resolved_pkg = "com.instagram.barcelona"
         elif "instagram" in url: resolved_pkg = "com.instagram.android"
+        elif "waze" in url: resolved_pkg = "com.waze"
 
         soup, _ = scraper.get_soup(f"{url}/download")
         if soup:
@@ -1321,48 +1382,78 @@ def main():
             
         ver_url_data = None
         is_bundle = False
+        entry_file_id = None
 
         def find_version(match_code=True):
             clean_target_v = re.sub(r'-(all|arm64-v8a|armeabi-v7a|arm-v7a|x86_64|x86)$', '', version, flags=re.I).strip()
+            norm_v = version.replace(" ", "").lower()
+            norm_clean = clean_target_v.replace(" ", "").lower()
             for i in range(1, 21):
-                _, r = scraper.get_soup(f"{url}/apps/{data_code}/versions/{i}")
+                _, r = scraper.get_soup(f"{url}/apps/{data_code}/versions/{i}", referer=f"{url}/versions")
                 if not r or not r.text: continue
                 try:
                     data = json.loads(r.text).get("data", [])
                 except Exception:
                     continue
+                if not data:
+                    break
                 for entry in data:
-                    entry_ver = entry.get("version", "").strip()
-                    if entry_ver == version or entry_ver == clean_target_v:
+                    entry_ver = str(entry.get("version", "")).strip()
+                    norm_entry = entry_ver.replace(" ", "").lower()
+                    if entry_ver in (version, clean_target_v) or norm_entry in (norm_v, norm_clean):
                         if match_code and version_code and str(entry.get("versionCode", "")) != str(version_code):
                             continue
-                        return entry.get("versionURL", {}), (entry.get("kindFile") == "xapk")
-            return None, False
+                        f_id = entry.get("fileID") or entry.get("fileId")
+                        return entry.get("versionURL", {}), (str(entry.get("kindFile", "")).lower() == "xapk"), (str(f_id) if f_id else None)
+            return None, False, None
 
-        ver_url_data, is_bundle = find_version(match_code=True)
+        ver_url_data, is_bundle, entry_file_id = find_version(match_code=True)
         if not ver_url_data and version_code:
-            ver_url_data, is_bundle = find_version(match_code=False)
+            ver_url_data, is_bundle, entry_file_id = find_version(match_code=False)
 
         if not ver_url_data:
             log(f"Uptodown version {version} not found.")
             sys.exit(1)
 
-        ver_url = f"{ver_url_data.get('url', '')}/{ver_url_data.get('extraURL', '')}/{ver_url_data.get('versionID', '')}"
-        soup_ver, _ = scraper.get_soup(ver_url)
+        def build_ver_url(vdata):
+            if isinstance(vdata, str):
+                return vdata.strip()
+            if isinstance(vdata, dict):
+                parts = [
+                    str(vdata.get("url", "")).strip("/"),
+                    str(vdata.get("extraURL", "")).strip("/"),
+                    str(vdata.get("versionID", "")).strip("/"),
+                ]
+                return "/".join(p for p in parts if p)
+            return ""
+
+        ver_url = build_ver_url(ver_url_data)
+        if not ver_url:
+            log("Uptodown version URL could not be constructed.")
+            sys.exit(1)
+
+        dl_page_url = ver_url
+        soup_ver, _ = scraper.get_soup(ver_url, referer=f"{url}/versions")
         if not soup_ver: sys.exit(1)
         
         btn_variants = soup_ver.select_one(".button.variants")
+        matched_id = None
 
         if btn_variants and (data_version := btn_variants.get("data-version")):
             base_url = url.rsplit("/", 1)[0]
-            _, r_files = scraper.get_soup(f"{base_url}/app/{data_code}/version/{data_version}/files")
-            files_html = json.loads(r_files.text).get("content", "") if r_files else ""
+            _, r_files = scraper.get_soup(f"{base_url}/app/{data_code}/version/{data_version}/files", referer=ver_url)
+            files_html = ""
+            if r_files and r_files.text:
+                try:
+                    files_html = json.loads(r_files.text).get("content", "")
+                except Exception:
+                    files_html = ""
             soup_files = BeautifulSoup(files_html, 'html.parser')
             content = soup_files.select_one(".content")
             
-            matched_id = None
             first_id = None
             first_is_bundle = False
+            node_arch = ""
             if content:
                 for child in content.children:
                     if not getattr(child, "name", None): continue
@@ -1390,15 +1481,54 @@ def main():
                 is_bundle = first_is_bundle
 
             if matched_id:
-                soup_ver, _ = scraper.get_soup(f"{url}/download/{matched_id}-x")
+                dl_page_url = f"{url}/download/{matched_id}-x"
+                soup_ver, _ = scraper.get_soup(dl_page_url, referer=ver_url)
 
-        dl_btn = soup_ver.select_one("#detail-download-button") if soup_ver else None
-        if not dl_btn or "data-url" not in dl_btn.attrs:
-            log("Uptodown download button missing.")
+        def extract_uptodown_dl(soup_obj):
+            if not soup_obj:
+                return None
+            btn = (
+                soup_obj.select_one("#detail-download-button[data-url]")
+                or soup_obj.select_one("button.download[data-url]")
+                or soup_obj.select_one("a.download[data-url]")
+                or soup_obj.select_one("[id*='download'][data-url]")
+                or soup_obj.select_one(".button-group [data-url]")
+            )
+            if btn and btn.get("data-url"):
+                raw = btn["data-url"].strip()
+                if raw.startswith(("http://", "https://")):
+                    return raw
+                return f"https://dw.uptodown.com/dwn/{raw.lstrip('/')}"
+            direct_a = soup_obj.select_one("a[href*='dw.uptodown.com/dwn/']")
+            if direct_a and direct_a.get("href"):
+                return direct_a["href"].strip()
+            m = re.search(r"https://dw\.uptodown\.com/dwn/[A-Za-z0-9._~:/?#\[\]@!$&'()*+,;=%-]+", str(soup_obj))
+            if m:
+                return m.group(0)
+            return None
+
+        final_dl_url = extract_uptodown_dl(soup_ver)
+
+        # Fallback: try direct /download/<fileID>-x page from versions JSON if not yet visited
+        if not final_dl_url and entry_file_id and entry_file_id != matched_id:
+            dl_page_url = f"{url}/download/{entry_file_id}-x"
+            soup_ver, _ = scraper.get_soup(dl_page_url, referer=ver_url)
+            final_dl_url = extract_uptodown_dl(soup_ver)
+
+        # Fallback: retry final download page once with fresh session cookies
+        if not final_dl_url:
+            soup_ver, _ = scraper.get_soup(dl_page_url, referer=ver_url, force_solve=True)
+            final_dl_url = extract_uptodown_dl(soup_ver)
+
+        if not final_dl_url:
+            page_html = str(soup_ver).lower() if soup_ver else ""
+            if "turnstile" in page_html or "ondownloadturnstileapiloaded" in page_html:
+                log("Uptodown download is gated behind Cloudflare Turnstile on this page; falling back to next source.")
+            else:
+                log("Uptodown download button missing.")
             sys.exit(1)
-            
-        dl_url = dl_btn["data-url"]
-        scraper.download(f"https://dw.uptodown.com/dwn/{dl_url}", dest_path, is_bundle, None)
+
+        scraper.download(final_dl_url, dest_path, is_bundle, dl_page_url)
 
 if __name__ == "__main__":
     main()
@@ -1560,6 +1690,121 @@ dl_direct() {
 get_direct_vers() { cut -d- -f2 <<<"${__DIRECT_APKNAME__:-}"; }
 get_direct_pkg_name() { cut -d- -f1 <<<"${__DIRECT_APKNAME__:-}"; }
 get_direct_resp() { __DIRECT_APKNAME__=$(awk -F/ '{print $NF}' <<<"$1"); }
+
+# -------------------- apkeep (APKPure fallback) --------------------
+get_apkeep() {
+	local apkeep_bin="${TEMP_DIR}/apkeep"
+	if [[ -x "$apkeep_bin" ]]; then return 0; fi
+
+	local machine target_triple
+	machine=$(uname -m)
+	case "$machine" in
+		x86_64|amd64) target_triple="x86_64-unknown-linux-gnu" ;;
+		aarch64|arm64) target_triple="aarch64-unknown-linux-gnu" ;;
+		*)
+			wpr "apkeep binary not available for architecture '${machine}'"
+			return 1
+			;;
+	esac
+
+	local dl_url="https://github.com/EFForg/apkeep/releases/latest/download/apkeep-${target_triple}"
+	pr "Getting '${apkeep_bin}' from '${dl_url}'"
+	if [ -n "${GH_HEADER-}" ]; then
+		_req "$dl_url" "$apkeep_bin" -H "$GH_HEADER" || return 1
+	else
+		_req "$dl_url" "$apkeep_bin" || return 1
+	fi
+	chmod +x "$apkeep_bin"
+	[[ -x "$apkeep_bin" ]]
+}
+
+dl_apkeep() {
+	local pkg_name=$1 version=$2 output=$3 arch=$4 raw_version=${5:-}
+	get_apkeep || return 1
+
+	local apkeep_bin="${TEMP_DIR}/apkeep"
+	local apkeep_arch="$arch"
+	if [[ "$apkeep_arch" == "arm-v7a" ]]; then apkeep_arch="armeabi-v7a"; fi
+
+	local clean_v
+	clean_v=$(sed -E 's/-(all|arm64-v8a|armeabi-v7a|arm-v7a|x86_64|x86)$//I' <<<"$version")
+
+	local ver_candidates=()
+	local v_try
+	for v_try in "$version" "$clean_v" "$raw_version"; do
+		[[ -z "$v_try" ]] && continue
+		if ! isoneof "$v_try" "${ver_candidates[@]}"; then
+			ver_candidates+=("$v_try")
+		fi
+		if [[ "$v_try" == *-* && "$v_try" != *" - "* ]]; then
+			local spaced="${v_try/-/ - }"
+			if ! isoneof "$spaced" "${ver_candidates[@]}"; then
+				ver_candidates+=("$spaced")
+			fi
+		fi
+	done
+
+	local opt_candidates=()
+	if [[ -n "$apkeep_arch" && "$apkeep_arch" != "all" && "$apkeep_arch" != "both" && "$apkeep_arch" != "universal" ]]; then
+		opt_candidates+=("acknowledge_dangers=true,arch=${apkeep_arch}")
+	fi
+	opt_candidates+=("acknowledge_dangers=true")
+
+	local apkeep_dir
+	apkeep_dir=$(mktemp -d -p "$TEMP_DIR" apkeep_tmp.XXXXXX)
+	local dl_file=""
+
+	for v_try in "${ver_candidates[@]}"; do
+		for opt in "${opt_candidates[@]}"; do
+			rm -f "${apkeep_dir}"/* 2>/dev/null || :
+			pr "[apkeep] Trying APKPure: ${pkg_name}@${v_try} (${opt})"
+			if "$apkeep_bin" -a "${pkg_name}@${v_try}" -d apk-pure -o "$opt" "$apkeep_dir" 2>&1; then
+				dl_file=$(find "$apkeep_dir" -maxdepth 1 -type f \( -name "*.apk" -o -name "*.xapk" -o -name "*.apkm" \) -size +0c | head -1)
+				if [[ -n "$dl_file" && -f "$dl_file" ]]; then
+					break 2
+				fi
+			fi
+		done
+	done
+
+	if [[ -z "$dl_file" || ! -f "$dl_file" ]]; then
+		rm -rf "$apkeep_dir"
+		return 1
+	fi
+
+	local is_bundle="false"
+	is_bundle=$(python3 - "$dl_file" << 'PYEOF'
+import sys, zipfile
+p = sys.argv[1]
+try:
+    with open(p, "rb") as f:
+        if not f.read(2) == b"PK":
+            print("invalid")
+            sys.exit(0)
+    with zipfile.ZipFile(p) as z:
+        names = z.namelist()
+        if any(n.endswith(".apk") for n in names):
+            print("true")
+        else:
+            print("false")
+except Exception:
+    print("invalid")
+PYEOF
+)
+
+	if [[ "$is_bundle" == "invalid" ]]; then
+		epr "apkeep downloaded an invalid archive for ${pkg_name}"
+		rm -rf "$apkeep_dir"
+		return 1
+	elif [[ "$is_bundle" == "true" ]]; then
+		mv -f "$dl_file" "${output}.apkm"
+	else
+		mv -f "$dl_file" "${output}"
+	fi
+
+	rm -rf "$apkeep_dir"
+	[[ -f "$output" || -f "${output}.apkm" ]]
+}
 # --------------------------------------------------
 
 build_rv() {
@@ -1588,7 +1833,7 @@ build_rv() {
 	else
 		for dl_p in "${DL_SRCS[@]}"; do
 			if [[ -z "${args[${dl_p}_dlurl]:-}" ]]; then continue; fi
-			if ! get_${dl_p}_resp "${args[${dl_p}_dlurl]}" || ! pkg_name=$(get_"${dl_p}"_pkg_name); then
+			if ! get_${dl_p}_resp "${args[${dl_p}_dlurl]}" || ! pkg_name=$(get_"${dl_p}"_pkg_name) || [[ -z "$pkg_name" || "$pkg_name" == "UNKNOWN" ]]; then
 				args[${dl_p}_dlurl]=""
 				epr "ERROR: Could not find ${table} in ${dl_p}"
 				continue
@@ -1700,7 +1945,7 @@ build_rv() {
 		for dl_p in "${DL_SRCS[@]}"; do
 			if [[ -z "${args[${dl_p}_dlurl]:-}" ]]; then continue; fi
 			pr "Downloading '${table}' from '${dl_p}'"
-			if ! isoneof "$dl_p" "${tried_dl[@]}"; then
+			if [[ "$dl_p" == "archive" ]] && ! isoneof "$dl_p" "${tried_dl[@]}"; then
 				if ! get_${dl_p}_resp "${args[${dl_p}_dlurl]}"; then
 					epr "ERROR: Could not get '${table}' from '${dl_p}'"
 					continue
@@ -1718,6 +1963,18 @@ build_rv() {
 				break
 			fi
 		done
+		if [[ -z "$stock_file" ]]; then
+			pr "Downloading '${table}' from 'apkpure' (apkeep fallback)"
+			if dl_apkeep "$pkg_name" "$version_f" "$stock_apk" "$arch" "$version"; then
+				if [[ -f "${stock_apk}.apkm" ]]; then
+					stock_file="${stock_apk}.apkm"
+				elif [[ -f "${stock_apk}" ]]; then
+					stock_file="${stock_apk}"
+				fi
+			else
+				epr "ERROR: Could not download '${table}' from 'apkpure' (apkeep) with version '${version_f}', arch '${arch}'"
+			fi
+		fi
 		if [[ -z "$stock_file" ]]; then
 			epr "Stock apk not found ($stock_apk)"
 			return 0
@@ -1755,7 +2012,7 @@ build_rv() {
 		if [[ "${stock_file##*.}" == "apkm" ]]; then
 			rm -rf "${stock_apk}-aapt" || :
 			mkdir -p "${stock_apk}-aapt"
-			unzip -o -q -j "${stock_file}" "base.apk" -d "${stock_apk}-aapt" >/dev/null 2>&1 || unzip -o -q -j "${stock_file}" "*.apk" -d "${stock_apk}-aapt" >/dev/null 2>&1
+			unzip -o -q -j "${stock_file}" "base.apk" -d "${stock_apk}-aapt" >/dev/null 2>&1 || unzip -o -q -j "${stock_file}" "${pkg_name}.apk" -d "${stock_apk}-aapt" >/dev/null 2>&1 || unzip -o -q -j "${stock_file}" "*.apk" -d "${stock_apk}-aapt" >/dev/null 2>&1
 			check_apk=$(find "${stock_apk}-aapt" -name "*.apk" | head -1)
 		fi
 		if [[ -n "$check_apk" && -f "$check_apk" ]]; then
@@ -1772,7 +2029,8 @@ build_rv() {
 	# =====================================================================
 
 	local microg_patch
-	microg_patch=$(grep "^Name: " <<<"$list_patches" | grep -i "gmscore\|microg" || :) microg_patch=${microg_patch#*: }
+	microg_patch=$(grep "^Name: " <<<"$list_patches" | grep -i "gmscore\|microg" | head -1 || :)
+	microg_patch=${microg_patch#*: }
 	if [[ -n "$microg_patch" && "${p_patcher_args[*]}" =~ "$microg_patch" ]]; then
 		wpr "You cant include/exclude microg patch as that's done by rvmm builder automatically."
 		p_patcher_args=("${p_patcher_args[@]//-[ei] ${microg_patch}/}")
@@ -1908,6 +2166,13 @@ build_rv() {
 					else
 						unzip -j "${stock_file}" '*.apk' -x '*x86_64.apk' -x '*x86.apk' -d "${base_template}/stock/" >/dev/null 2>&1
 					fi
+					# Normalize APKPure XAPK base APK naming (<pkg_name>.apk -> base.apk) for module customize.sh
+					if [[ ! -f "${base_template}/stock/base.apk" && -f "${base_template}/stock/${pkg_name}.apk" ]]; then
+						mv -f "${base_template}/stock/${pkg_name}.apk" "${base_template}/stock/base.apk"
+					fi
+					# Strip native libs from mounted base.apk that are already provided by stock split APKs
+					# (prevents duplicate .so loading crashes such as React Native / TurboModuleRegistry SIGABRT)
+					strip_split_duplicate_libs "${base_template}/base.apk" "${base_template}/stock" "$arch" "$table"
 				else
 					cp -f "$stock_file" "${base_template}/stock/base.apk"
 				fi
@@ -1934,6 +2199,108 @@ build_rv() {
 
 list_args() { tr -d '\t\r' <<<"$1" | tr -s ' ' | sed 's/" "/"\n"/g' | sed 's/\([^"]\)"\([^"]\)/\1'\''\2/g' | grep -v '^$' || :; }
 join_args() { list_args "$1" | sed "s/^/${2} /" | paste -sd " " - || :; }
+
+strip_split_duplicate_libs() {
+	local base_apk=$1 stock_dir=$2 target_arch=$3 label=${4:-module}
+	[[ -f "$base_apk" && -d "$stock_dir" ]] || return 0
+
+	local dup_list
+	dup_list=$(mktemp -p "$TEMP_DIR" dup_libs.XXXXXX)
+	local removed_cnt=0
+
+	removed_cnt=$(python3 - "$base_apk" "$stock_dir" "$target_arch" "$dup_list" << 'PYEOF'
+import os, sys, zipfile
+
+base_apk, stock_dir, target_arch, dup_list = sys.argv[1:5]
+abi_map = {
+    "arm64-v8a": "arm64-v8a",
+    "arm-v7a": "armeabi-v7a",
+    "armeabi-v7a": "armeabi-v7a",
+    "x86": "x86",
+    "x86_64": "x86_64",
+}
+keep_abi = abi_map.get(target_arch.strip().lower(), "")
+
+split_libs = set()
+for fname in os.listdir(stock_dir):
+    if not fname.endswith(".apk") or fname == "base.apk":
+        continue
+    fpath = os.path.join(stock_dir, fname)
+    try:
+        with zipfile.ZipFile(fpath, "r") as z:
+            for name in z.namelist():
+                if name.startswith("lib/") and not name.endswith("/"):
+                    split_libs.add(name)
+    except Exception:
+        pass
+
+if not split_libs:
+    print("0")
+    sys.exit(0)
+
+to_remove = []
+try:
+    with zipfile.ZipFile(base_apk, "r") as z:
+        for name in z.namelist():
+            if not name.startswith("lib/") or name.endswith("/"):
+                continue
+            parts = name.split("/")
+            abi = parts[1] if len(parts) >= 3 else ""
+            if name in split_libs or (keep_abi and abi and abi != keep_abi):
+                to_remove.append(name)
+except Exception:
+    print("0")
+    sys.exit(0)
+
+if to_remove:
+    with open(dup_list, "w", encoding="utf-8") as out:
+        for item in to_remove:
+            out.write(item + "\n")
+
+print(str(len(to_remove)))
+PYEOF
+)
+
+	if [[ "$removed_cnt" =~ ^[0-9]+$ ]] && (( removed_cnt > 0 )) && [[ -s "$dup_list" ]]; then
+		local -a rm_entries=()
+		mapfile -t rm_entries < "$dup_list"
+		if zip -qd "$base_apk" "${rm_entries[@]}"; then
+			# Re-align APK (16 KiB page alignment on Build-Tools 35+, falling back to 4 KiB)
+			local zipalign_bin=""
+			if command -v zipalign >/dev/null 2>&1; then
+				zipalign_bin=$(command -v zipalign)
+			elif [[ -n "${ANDROID_HOME:-}" ]]; then
+				zipalign_bin=$(find "$ANDROID_HOME/build-tools" -name "zipalign" -type f 2>/dev/null | sort -V | tail -1)
+			elif [[ -d "/usr/local/lib/android/sdk/build-tools" ]]; then
+				zipalign_bin=$(find "/usr/local/lib/android/sdk/build-tools" -name "zipalign" -type f 2>/dev/null | sort -V | tail -1)
+			fi
+
+			if [[ -n "$zipalign_bin" && -x "$zipalign_bin" ]]; then
+				local aligned_apk="${base_apk}.aligned"
+				if "$zipalign_bin" -P 16 -f 4 "$base_apk" "$aligned_apk" >/dev/null 2>&1 || "$zipalign_bin" -p -f 4 "$base_apk" "$aligned_apk" >/dev/null 2>&1; then
+					mv -f "$aligned_apk" "$base_apk"
+				else
+					rm -f "$aligned_apk"
+					wpr "zipalign failed for ${label} module base.apk; keeping unaligned stripped APK"
+				fi
+			fi
+
+			# Re-sign after zip modification & alignment so v1/v2/v3 signatures stay valid
+			if [[ -f "${APKSIGNER:-}" && -f "${CWD}/ks.keystore" ]]; then
+				if ! java -jar "$APKSIGNER" sign 					--ks "${CWD}/ks.keystore" 					--ks-key-alias jhc 					--ks-pass pass:123456789 					--key-pass pass:123456789 					--v4-signing-enabled false 					"$base_apk" >/dev/null 2>&1; then
+					wpr "apksigner re-sign skipped/failed for ${label} module base.apk"
+				fi
+				rm -f "${base_apk}.idsig"
+			fi
+
+			pr "Stripped ${removed_cnt} duplicate split native lib(s) from ${label} module base.apk"
+		else
+			wpr "Failed to strip duplicate native libs from ${label} module base.apk"
+		fi
+	fi
+
+	rm -f "$dup_list"
+}
 
 module_config() {
 	local ma=""

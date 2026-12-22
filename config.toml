@@ -849,6 +849,7 @@ uptodown-dlurl = "https://google-maps.en.uptodown.com/android"
 [Waze-BearInMindCat-APK]
 enabled = true
 app-name = "Waze"
+pkg-name = "com.waze"
 patches-source = "github:bearinmindcat/morphe-patches"
 cli-source = "github:MorpheApp/morphe-desktop"
 rv-brand = "BearInMindCat"
@@ -868,12 +869,13 @@ included-patches = """\
     'No Google Assistant' \
     'Report speed limit' \
     """
-apkmirror-dlurl = "https://www.apkmirror.com/apk/waze/"
+apkmirror-dlurl = "https://www.apkmirror.com/apk/waze/waze-gps-maps-traffic-alerts-live-navigation/"
 uptodown-dlurl = "https://waze.en.uptodown.com/android"
 
 [Waze-BearInMindCat-Root]
 enabled = false
 app-name = "Waze"
+pkg-name = "com.waze"
 patches-source = "github:bearinmindcat/morphe-patches"
 cli-source = "github:MorpheApp/morphe-desktop"
 rv-brand = "BearInMindCat"
@@ -896,7 +898,7 @@ included-patches = """\
 excluded-patches = """\
     'Change app name' \
     """
-apkmirror-dlurl = "https://www.apkmirror.com/apk/waze/"
+apkmirror-dlurl = "https://www.apkmirror.com/apk/waze/waze-gps-maps-traffic-alerts-live-navigation/"
 uptodown-dlurl = "https://waze.en.uptodown.com/android"
 
 [Discord-Tora]
