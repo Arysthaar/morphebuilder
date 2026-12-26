@@ -968,6 +968,7 @@ included-patches = """\
     'Voice channel options' \
     'Voice channel status editor' \
     'Voice volume boost' \
+    'Bettercord Phoenix Runtime & Hub (Lab)' \
     """
 apkmirror-dlurl = "https://www.apkmirror.com/apk/discord/discord-chat-for-gamers/"
 github-dlurl = "https://github.com/dj-tanjid/AppRepo/releases/tag/com.discord"
