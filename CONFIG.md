@@ -19,11 +19,13 @@ apkmirror-dlurl = "https://www.apkmirror.com/apk/google-inc/youtube"
 * **Multi-Host Source Schemes (`github:` & `gitlab:`)**: `patches-source` and `cli-source` accept explicit host prefixes (`github:owner/repo` or `gitlab:group/repo`).
 * **Multiple Patch Sources**: Multiple patch bundles can be supplied as a TOML array or comma-separated string. The builder downloads all bundles and passes them concurrently to the CLI patcher.
 * **Strict `.mpp` Asset Filtering**: Automatically filters GitHub and GitLab patch releases to `.mpp` bundles so checksums and auxiliary release files are ignored.
-* **New Download Sources**: Native support for **GitHub Releases** (`github-dlurl`) and **Archive.org** (`archive-dlurl`) alongside APKMirror and Uptodown.
-* **Prioritized Download Fallback**: If a download source fails or is blocked, the builder automatically falls back in order: **APKMirror → Uptodown → GitHub → Direct → Archive**.
-* **Explicit Package & Version Code Overrides**: Define `pkg-name` and `version-code` directly in `config.toml` to bypass ambiguous scraping results and pin exact builds.
+* **6-Tier Prioritized Download Fallback**: If a source fails or is blocked, the builder cascades automatically through **APKMirror → Uptodown → GitHub Releases (`github-dlurl`) → Direct DL (`direct-dlurl`) → Archive.org (`archive-dlurl`) → APKPure (`d.apkpure.com` + Android 14 mobile API + `apkeep`)**—with zero extra `config.toml` URLs needed for APKPure.
+* **APKPure Exact `versionCode` Fast-Path & Validation Gate**: Whenever a target `versionCode` is known (from patch metadata or `version-code` in `config.toml`) and APKMirror fails, the builder fast-paths `d.apkpure.com` (`?versionCode=...`) and APKPure's Android 14 mobile API ahead of Uptodown pagination, verifies the downloaded `versionCode` via `aapt`/`aapt2`, and rejects legacy Android 9 Meta bundles containing `store-0.dex.spo`.
+* **Dual-Engine Cloudflare Bypass & Proxy Pool Failover**: Runs **Byparr** (Camoufox on `:8191`) and **CloudflareBypassForScraping** (Brave + DrissionPage on `:8000`, `/html`-first) direct-first; when a runner IP is blocked, it caches the host-level block, short-circuits redundant APKMirror search retries, probes [`proxies.txt`](./proxies.txt) and `PROXY_URLS` via parallel TCP + HTTPS tunnel checks, and keeps working proxies sticky across hops.
+* **Pristine Split Root Modules (`include-stock = "split"`)**: Preserves original developer signatures inside `stock/*.apk`, normalizes APKPure `.xapk` base names (`<pkg_name>.apk` → `stock/base.apk`), and strips duplicate split native `.so` libraries from the mounted `base.apk` followed by 16 KiB `zipalign` (4 KiB fallback) and 3-tier `apksigner` re-signing (`BKS` → `JKS`/`PKCS12` → cached `PKCS12`).
+* **Explicit Package & Version Code Overrides**: Define `pkg-name` and `version-code` directly in `config.toml` to bypass ambiguous scraping results and pin exact builds across APKMirror, Uptodown, GitHub, and APKPure.
 * **Twitter/X Legacy vs. NewX Auto-Filtering**: When patching `com.twitter.android` with unified `crimera/piko` bundles, the builder automatically disables legacy pre-v12 patches on Twitter v12+ (and disables `NewX:` patches on pre-v12 builds).
-* **Selective Differential CI (`--config-update`)**: Used by `ci.yml` (manual or `cron-job.org` triggers) to check `enabled = true` apps against `build.md` and compile only apps with updated patch sources. Failed builds are not logged to `build.md`, so they automatically retry on the next run.
+* **Selective Differential CI (`--config-update`) & 2 GiB Asset Guard**: Used by `ci.yml` (manual or `cron-job.org` triggers) to check `enabled = true` apps against `build.md` using full `owner/repo/filename` matching and compile only updated apps. Failed builds are omitted from `build.md` so they automatically retry, and `build.yml` safely skips any compiled binary `>= 2 GiB` without aborting the rest of the release.
 * **Updated Default Tooling**: Defaults to `github:MorpheApp/morphe-patches`, `github:MorpheApp/morphe-desktop`, and `rv-brand = "Morphe"`.
 
 ---
@@ -33,19 +35,19 @@ apkmirror-dlurl = "https://www.apkmirror.com/apk/google-inc/youtube"
 Global options apply to all app targets unless overridden inside an individual app table.
 
 ```toml
-enable-module-update = true          # Set to false to disable Magisk/KernelSU OTA updateJson
-parallel-jobs = 1                    # Enforces sequential execution for live GitHub Actions streaming
-compression-level = 9                # Module zip compression level (0–9)
+enable-module-update = true           # Set to false to disable Magisk/KernelSU OTA updateJson
+parallel-jobs = 1                     # Enforces sequential execution for live GitHub Actions streaming
+compression-level = 9                 # Module zip compression level (0–9)
 remove-rv-integrations-checks = false # Automatically patch shared integration checks
 # patcher-args = "--continue-on-error" # Optional: merged with per-app patcher-args
 
 # Default tool sources (Supports 'github:' and 'gitlab:' prefixes)
 patches-source = "github:MorpheApp/morphe-patches"
 cli-source = "github:MorpheApp/morphe-desktop"
-rv-brand = "Morphe"                  # Default brand name for patches
+rv-brand = "Morphe"                   # Default brand name for patches
 
-patches-version = "latest"           # 'latest', 'dev', or a specific release tag
-cli-version = "latest"               # 'latest', 'dev', or a specific release tag
+patches-version = "latest"            # 'latest', 'dev', or a specific release tag
+cli-version = "latest"                # 'latest', 'dev', or a specific release tag
 ```
 
 ---
@@ -62,7 +64,7 @@ cli-version = "latest"               # 'latest', 'dev', or a specific release ta
 | `build-mode` | `string` | `"apk"` | Target format: `'apk'`, `'module'`, or `'both'`. |
 | `arch` | `string` | `"all"` | Target architecture: `'arm64-v8a'`, `'arm-v7a'`, `'x86'`, `'x86_64'`, `'all'`, or `'both'`. |
 | `version` | `string` | `"auto"` | Target version: `'auto'`, `'experimental'`, `'latest'`, `'beta'`, or a fixed version string. |
-| `version-code` | `string` | `""` | Exact Android version code to match when downloading (e.g., `"347415284"`). |
+| `version-code` | `string` | `""` | Exact Android version code to match across APKMirror, Uptodown, GitHub, and the APKPure fast-path (e.g., `"347415284"`). |
 | `dpi` | `string` | `""` | Filter screen density variant (e.g., `'nodpi'`, `'120-640dpi'`). |
 | `patches-source` | `string` / `array` | Global Default | One or more patch bundles (`github:owner/repo` or `gitlab:group/repo`). |
 | `patches-version` | `string` / `array` | Global Default | Version tag(s), `'dev'`, or `'latest'` matching the patch sources. |
@@ -71,13 +73,47 @@ cli-version = "latest"               # 'latest', 'dev', or a specific release ta
 | `included-patches` | `string` | `""` | Quoted list of non-default patches to include. |
 | `excluded-patches` | `string` | `""` | Quoted list of default patches to exclude. |
 | `exclusive-patches` | `boolean` | `false` | When `true`, only patches in `included-patches` will be applied. |
-| `include-stock` | `string` | `"merged"` | Include stock APK in root module: `'split'` (recommended for bundles), `'merged'`, or `'disable'`. |
+| `include-stock` | `string` | `"merged"` | Include stock APK in root module: `'split'` (recommended for bundles; preserves original signatures, normalizes APKPure `.xapk` base splits, and strips duplicate split `.so` libs from mounted `base.apk`), `'merged'`, or `'disable'`. |
 | `patcher-args` | `string` | `""` | Extra CLI arguments merged with global `patcher-args` and passed to the patch command. |
 | `apkmirror-dlurl` | `string` | `""` | APKMirror application category or release page URL. |
 | `uptodown-dlurl` | `string` | `""` | Uptodown application base page URL. |
 | `github-dlurl` | `string` | `""` | GitHub Release tag URL holding raw APK/APKM assets. |
 | `archive-dlurl` | `string` | `""` | Archive.org APK repository directory URL. |
 | `direct-dlurl` | `string` | `""` | Direct link pointing to a standalone `.apk` or `.apkm` file. |
+
+> [!NOTE]
+> **GmsCore / microG Patches:** The builder automatically enables the first detected `gmscore`/`microg` patch for non-root `apk` builds and disables it for root `module` builds. Do not manually include/exclude that primary patch; if a bundle provides a *second* microG patch (for example, `Add original microG support` alongside `Add microG-RE support` on Google Maps), only exclude the secondary one in `excluded-patches`.
+
+---
+
+## Proxy Pool & Environment Variables
+
+Fallback proxies are **only** used when direct requests and direct local Cloudflare solvers are blocked on a host.
+
+### Configuring `proxies.txt`
+Place one proxy per line in [`proxies.txt`](./proxies.txt) at the repository root (`#` comments and blank lines are ignored):
+
+```text
+# Standard HTTP proxies that support HTTPS CONNECT use the http:// scheme
+http://152.70.156.142:3128
+socks5://45.137.98.74:1080
+```
+
+* Avoid `Transparent` proxies (they leak the runner IP) and `HTTP`-only proxies that reject HTTPS `CONNECT`.
+* For private or authenticated proxies (`http://user:pass@host:port`), store them in the **`PROXY_URLS`** GitHub Actions secret instead of committing them to `proxies.txt`. Secret proxies are prioritized ahead of `proxies.txt` and credentials are masked in logs.
+
+### Optional Workflow Secrets & Environment Variables
+
+| Variable / Secret | Default | Description |
+| :--- | :--- | :--- |
+| `UPDATE_REPO_PAT` *(Secret)* | `""` | GitHub PAT for accessing private patch or update-checker repositories. |
+| `PROXY_URLS` *(Secret / Env)* | `""` | Comma- or newline-separated private/authenticated proxies prepended ahead of `proxies.txt`. |
+| `PROXY_FILE` | `"proxies.txt"` | Path to the proxy list file. |
+| `CF_SOLVER_URL` | `"http://localhost:8191"` | Primary Byparr (Camoufox) `/v1` solver endpoint. |
+| `CF_LEGACY_SOLVER_URL` | `"http://localhost:8000"` | Secondary Brave + DrissionPage (`/html` & `/cookies`) solver endpoint. |
+| `CF_MAX_PROXY_ATTEMPTS` | `"3"` | Maximum HTTPS-verified proxies tried per blocked page before falling back to the next download source. |
+| `PROXY_TCP_TIMEOUT` | `"5.0"` | Per-proxy TCP probe timeout in seconds. |
+| `PROXY_HTTPS_TIMEOUT` | `"6.0"` | Per-proxy HTTPS tunnel verification timeout in seconds. |
 
 ---
 
@@ -152,7 +188,7 @@ github-dlurl = "https://github.com/dj-tanjid/AppRepo/releases/tag/com.google.and
 ```
 
 ### 4. Pinning Package Name & Version Code (`pkg-name` + `version-code`)
-Bypasses web scraping for package identification and locks onto an exact APK variant even when multiple builds share the same version string:
+Bypasses web scraping for package identification, locks onto an exact APK variant even when multiple builds share the same version string, and enables the APKPure exact `versionCode` fast-path if APKMirror is blocked:
 
 ```toml
 [Facebook-Messenger-SysAdminDoc]
@@ -172,6 +208,6 @@ included-patches = """\
     'Material You theme' \
     """
 github-dlurl = "https://github.com/dj-tanjid/AppRepo/releases/tag/com.facebook.orca"
-apkmirror-dlurl = "https://www.apkmirror.com/apk/facebook-technologies-llc/messenger"
+apkmirror-dlurl = "https://www.apkmirror.com/apk/facebook-2/messenger"
 uptodown-dlurl = "https://facebook-messenger.en.uptodown.com/android"
 ```
