@@ -1,6 +1,10 @@
 📱 » **1-1-1-1-toidicakhia** (all): `6.38.12`    
-📱 » **Instagram-Piko** (arm64-v8a): `458.0.0.58.163`    
-📱 » **Twitter-Piko** (all): `12.54.3-prod.01`    
+📱 » **Discord-Bettercord** (arm64-v8a): `359.24 - Stable`    
+📱 » **Gboard-Jason** (arm64-v8a): `18.8.3.1022711984-release-arm64-v8a`    
+📱 » **Proton-VPN-HXReborn** (all): `5.22.3.0`    
+📱 » **Reddit-Morphe** (all): `2026.52.0`    
+📱 » **YT-Music-Morphe** (arm64-v8a): `9.51.51`    
+📱 » **YouTube-Morphe** (arm64-v8a): `21.51.370-BETA`    
 
 <br>
   
@@ -14,8 +18,11 @@
   
 Patches and CLI Sources :
   
-> ⚙️ » Patches: `toidicakhia/morphe-app-patches/patches-1.16.5-dev.8.mpp` ([Changelog](https://github.com/toidicakhia/morphe-app-patches/releases/tag/v1.16.5-dev.8))
- ⚙️ » Patches: `crimera/piko/patches-3.14.0-dev.1.mpp` ([Changelog](https://github.com/crimera/piko/releases/tag/v3.14.0-dev.1))
+> ⚙️ » Patches: `toidicakhia/morphe-app-patches/patches-1.16.5.mpp` ([Changelog](https://github.com/toidicakhia/morphe-app-patches/releases/tag/v1.16.5))
+ ⚙️ » Patches: `Kevz-ozz/Bettercord-Patches/patches-0.0.15-beta.1.mpp` ([Changelog](https://github.com/Kevz-ozz/Bettercord-Patches/releases/tag/v0.0.15-beta.1))
+ ⚙️ » Patches: `jasonwu1994/Gboard-patches/patches-5.4.0-dev.1.mpp` ([Changelog](https://github.com/jasonwu1994/Gboard-patches/releases/tag/v5.4.0-dev.1))
+ ⚙️ » Patches: `hxreborn/morphe-patches/patches-1.118.0-dev.9.mpp` ([Changelog](https://github.com/hxreborn/morphe-patches/releases/tag/v1.118.0-dev.9))
+ ⚙️ » Patches: `MorpheApp/morphe-patches/patches-2.9.0-dev.7.mpp` ([Changelog](https://github.com/MorpheApp/morphe-patches/releases/tag/v2.9.0-dev.7))
   
 > ⚙️ » CLI: `MorpheApp/morphe-desktop-2.9.0-all.jar`
   
@@ -23,8 +30,5 @@ Patches and CLI Sources :
 Skipped:  
 > ⚙️ » Patches: `rushiranpise/morphe-patches/patches-1.25.0.mpp` ([Changelog](https://github.com/rushiranpise/morphe-patches/releases/tag/v1.25.0))
 > ⚙️ » Patches: `SatanMerde/D-moniakPatches/patches-1.74.0-dev.2.mpp` ([Changelog](https://github.com/SatanMerde/D-moniakPatches/releases/tag/v1.74.0-dev.2))
- ⚙️ » Patches: `Kevz-ozz/Bettercord-Patches/patches-0.0.14.mpp` ([Changelog](https://github.com/Kevz-ozz/Bettercord-Patches/releases/tag/v0.0.14))
- ⚙️ » Patches: `jasonwu1994/Gboard-patches/patches-5.3.0.mpp` ([Changelog](https://github.com/jasonwu1994/Gboard-patches/releases/tag/v5.3.0))
  ⚙️ » Patches: `Akash-Sriram/morphe-google-photos/patches-1.20.0.mpp` ([Changelog](https://github.com/Akash-Sriram/morphe-google-photos/releases/tag/v1.20.0))        
- ⚙️ » Patches: `hxreborn/morphe-patches/patches-1.115.0.mpp` ([Changelog](https://github.com/hxreborn/morphe-patches/releases/tag/v1.115.0))
- ⚙️ » Patches: `MorpheApp/morphe-patches/patches-2.9.0-dev.4.mpp` ([Changelog](https://github.com/MorpheApp/morphe-patches/releases/tag/v2.9.0-dev.4))  
+ ⚙️ » Patches: `crimera/piko/patches-3.14.0-dev.1.mpp` ([Changelog](https://github.com/crimera/piko/releases/tag/v3.14.0-dev.1))  

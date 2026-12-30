@@ -1,6 +1,6 @@
 {
-  "version": "v21.51.370-BETA (Patch v2.9.0-dev.4)",
-  "versionCode": 34,
-  "zipUrl": "https://github.com/Arysthaar/morphebuilder/releases/download/34/youtube-morphe-module-v21.51.370-BETA-arm64-v8a.zip",
+  "version": "v21.51.370-BETA (Patch v2.9.0-dev.7)",
+  "versionCode": 36,
+  "zipUrl": "https://github.com/Arysthaar/morphebuilder/releases/download/36/youtube-morphe-module-v21.51.370-BETA-arm64-v8a.zip",
   "changelog": "https://raw.githubusercontent.com/Arysthaar/morphebuilder/update/build.md"
 }

@@ -1,6 +1,6 @@
 {
-  "version": "v359.24 - Stable (Patch v0.0.14)",
-  "versionCode": 33,
-  "zipUrl": "https://github.com/Arysthaar/morphebuilder/releases/download/33/discord-bettercord-module-v359.24 - Stable-arm64-v8a.zip",
+  "version": "v359.24 - Stable (Patch v0.0.15-beta.1)",
+  "versionCode": 36,
+  "zipUrl": "https://github.com/Arysthaar/morphebuilder/releases/download/36/discord-bettercord-module-v359.24 - Stable-arm64-v8a.zip",
   "changelog": "https://raw.githubusercontent.com/Arysthaar/morphebuilder/update/build.md"
 }
