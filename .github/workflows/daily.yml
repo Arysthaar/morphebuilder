@@ -1,0 +1,15 @@
+name: Daily CI trigger
+on:
+  schedule:
+    - cron: '5 15 * * *'   # 15:05 UTC = 16:05 CET (17:05 CEST in summer)
+  workflow_dispatch:        # lets you test the trigger manually
+jobs:
+  trigger:
+    runs-on: ubuntu-latest
+    permissions:
+      actions: write        # required for: gh workflow run
+    steps:
+      - name: Dispatch CI workflow
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: gh workflow run ci.yml --ref teejay
